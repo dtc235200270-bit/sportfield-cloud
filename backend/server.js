@@ -44,7 +44,7 @@ function calculateBookingPrice(pricePerHour, startMins, endMins) {
   return Math.round(pricePerHour * durationHours + (isNightSlot ? 100000 : 0));
 }
 
-// Hàm kiểm tra SĐT nhà mạng Việt Nam thật và Email/Gmail có nghĩa (Chống tài khoản ảo)
+// Hàm kiểm tra SĐT nhà mạng Việt Nam thật và Email/Gmail khớp thông tin người dùng
 function validateRegistration(fullName, phone, email) {
   if (!fullName || fullName.trim().length < 2) {
     return 'Họ và tên phải có ít nhất 2 ký tự!';
@@ -61,7 +61,7 @@ function validateRegistration(fullName, phone, email) {
     /^0900000000$/
   ];
 
-  // Chặn số gõ bừa chỉ dùng 1-3 chữ số lặp đi lặp lại ở 8 số cuối (vd: 0545645455)
+  // Chặn số gõ bừa chỉ dùng 1-3 chữ số lặp đi lặp lại ở 8 số cuối
   const uniqueLast8Digits = new Set(cleanPhone.slice(2)).size;
 
   if (
@@ -72,7 +72,7 @@ function validateRegistration(fullName, phone, email) {
     return 'Số điện thoại không thuộc nhà mạng Việt Nam hoặc nghi ngờ số giả gõ bừa!';
   }
 
-  // 2. Kiểm tra Email & chặn Gmail gõ loạn bàn phím / email rác
+  // 2. Kiểm tra Email & chặn Gmail gõ loạn bàn phím / không khớp tên
   const cleanEmail = (email || '').trim().toLowerCase();
   const basicEmailRegex = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
   if (!basicEmailRegex.test(cleanEmail)) {
@@ -93,18 +93,32 @@ function validateRegistration(fullName, phone, email) {
   if (domain === 'gmail.com') {
     const fakePrefixes = ['test', 'admin', 'abc', '123456', 'user', 'demo', 'fake', 'khachhang', 'qwerty', 'asdfgh'];
     const lettersOnly = localPart.replace(/[^a-z]/g, '');
-    // Chặn chuỗi toàn phụ âm không có nguyên âm hoặc 5 phụ âm đứng liền nhau (vd: bhsavhgds)
-    const hasNoVowel = lettersOnly.length >= 5 && !/[aeiouy]/.test(lettersOnly);
-    const randomConsonants = /[bcdfghjklmnpqrstvwxz]{5,}/.test(lettersOnly);
+
+    // Chặn chuỗi không có nguyên âm hoặc 4 phụ âm đứng liền nhau (trừ các cụm tên Việt phổ biến)
+    const hasNoVowel = lettersOnly.length >= 4 && !/[aeiouy]/.test(lettersOnly);
+    const cleanedCommonClusters = lettersOnly.replace(/nguy|trung|phuong|truong|huong/g, '');
+    const randomConsonants = /[bcdfghjklmnpqrstvwxz]{4,}/.test(cleanedCommonClusters);
+
+    // Chuyển Họ tên sang không dấu để đối chiếu với tên Gmail
+    const normalizedName = fullName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim();
+    const nameTokens = normalizedName.split(/\s+/).filter(w => w.length >= 2);
+    const matchesName = nameTokens.some(token => localPart.includes(token));
 
     if (
       localPart.length < 6 ||
       localPart.length > 30 ||
       fakePrefixes.includes(localPart) ||
       hasNoVowel ||
-      randomConsonants
+      randomConsonants ||
+      !matchesName
     ) {
-      return 'Địa chỉ Gmail không hợp lệ hoặc nghi ngờ gõ ký tự ảo vô nghĩa!';
+      return 'Địa chỉ Gmail không hợp lệ hoặc không khớp với Họ tên (nghi ngờ Gmail gõ bừa)!';
     }
   }
 
