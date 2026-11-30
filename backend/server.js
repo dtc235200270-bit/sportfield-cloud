@@ -117,7 +117,7 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
-// 2. Đăng ký tài khoản mới (Có chặn SĐT giả & Gmail ảo)
+// 2. Đăng ký tài khoản mới (Tự động đảm bảo có cột phone & báo lỗi chi tiết)
 app.post('/api/register', async (req, res) => {
   const { full_name, phone, email, password } = req.body;
 
@@ -127,13 +127,19 @@ app.post('/api/register', async (req, res) => {
   }
 
   try {
+    // Đảm bảo bảng users có sẵn cột phone trên database Neon
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20)');
+
     const result = await pool.query(
       "INSERT INTO users (full_name, phone, email, password, role) VALUES ($1, $2, $3, $4, 'user') RETURNING id, full_name, email, phone, role",
       [full_name.trim(), phone.replace(/\s+/g, ''), email.trim().toLowerCase(), password]
     );
     res.status(201).json({ message: 'Đăng ký thành công!', user: result.rows[0] });
   } catch (err) {
-    res.status(400).json({ error: 'Email đã tồn tại hoặc dữ liệu không hợp lệ!' });
+    if (err.code === '23505') {
+      return res.status(400).json({ error: 'Email này đã được đăng ký rồi!' });
+    }
+    res.status(400).json({ error: 'Lỗi đăng ký: ' + err.message });
   }
 });
 
