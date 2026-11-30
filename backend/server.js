@@ -44,15 +44,15 @@ function calculateBookingPrice(pricePerHour, startMins, endMins) {
   return Math.round(pricePerHour * durationHours + (isNightSlot ? 100000 : 0));
 }
 
-// Hàm kiểm tra SĐT và Email/Gmail thật (Chống tài khoản ảo)
+// Hàm kiểm tra SĐT nhà mạng Việt Nam thật và Email/Gmail có nghĩa (Chống tài khoản ảo)
 function validateRegistration(fullName, phone, email) {
   if (!fullName || fullName.trim().length < 2) {
     return 'Họ và tên phải có ít nhất 2 ký tự!';
   }
 
-  // 1. Kiểm tra số điện thoại Việt Nam & chặn số ảo
+  // 1. Kiểm tra đầu số nhà mạng di động Việt Nam đang hoạt động & chống gõ bừa
   const cleanPhone = (phone || '').replace(/\s+/g, '');
-  const vnPhoneRegex = /^(03|05|07|08|09)[0-9]{8}$/;
+  const validVnMobileRegex = /^(03[2-9]|05[2689]|07[06-9]|08[1-9]|09[0-9])[0-9]{7}$/;
   const fakePhonePatterns = [
     /^0\d(\d)\1{7}$/,          // Lặp 8 số giống nhau (vd: 0988888888)
     /^0912345678$/,
@@ -61,11 +61,18 @@ function validateRegistration(fullName, phone, email) {
     /^0900000000$/
   ];
 
-  if (!vnPhoneRegex.test(cleanPhone) || fakePhonePatterns.some(p => p.test(cleanPhone))) {
-    return 'Số điện thoại không hợp lệ hoặc bị phát hiện là số ảo! Vui lòng nhập SĐT di động thật (10 số).';
+  // Chặn số gõ bừa chỉ dùng 1-3 chữ số lặp đi lặp lại ở 8 số cuối (vd: 0545645455)
+  const uniqueLast8Digits = new Set(cleanPhone.slice(2)).size;
+
+  if (
+    !validVnMobileRegex.test(cleanPhone) ||
+    fakePhonePatterns.some(p => p.test(cleanPhone)) ||
+    uniqueLast8Digits <= 3
+  ) {
+    return 'Số điện thoại không thuộc nhà mạng Việt Nam hoặc nghi ngờ số giả gõ bừa!';
   }
 
-  // 2. Kiểm tra Email & chặn Gmail/Email ảo
+  // 2. Kiểm tra Email & chặn Gmail gõ loạn bàn phím / email rác
   const cleanEmail = (email || '').trim().toLowerCase();
   const basicEmailRegex = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
   if (!basicEmailRegex.test(cleanEmail)) {
@@ -84,9 +91,20 @@ function validateRegistration(fullName, phone, email) {
   }
 
   if (domain === 'gmail.com') {
-    const fakePrefixes = ['test', 'admin', 'abc', '123456', 'user', 'demo', 'fake', 'khachhang'];
-    if (localPart.length < 6 || localPart.length > 30 || fakePrefixes.includes(localPart)) {
-      return 'Địa chỉ Gmail không hợp lệ hoặc nghi ngờ Gmail ảo (tên Gmail phải từ 6 ký tự trở lên)!';
+    const fakePrefixes = ['test', 'admin', 'abc', '123456', 'user', 'demo', 'fake', 'khachhang', 'qwerty', 'asdfgh'];
+    const lettersOnly = localPart.replace(/[^a-z]/g, '');
+    // Chặn chuỗi toàn phụ âm không có nguyên âm hoặc 5 phụ âm đứng liền nhau (vd: bhsavhgds)
+    const hasNoVowel = lettersOnly.length >= 5 && !/[aeiouy]/.test(lettersOnly);
+    const randomConsonants = /[bcdfghjklmnpqrstvwxz]{5,}/.test(lettersOnly);
+
+    if (
+      localPart.length < 6 ||
+      localPart.length > 30 ||
+      fakePrefixes.includes(localPart) ||
+      hasNoVowel ||
+      randomConsonants
+    ) {
+      return 'Địa chỉ Gmail không hợp lệ hoặc nghi ngờ gõ ký tự ảo vô nghĩa!';
     }
   }
 
