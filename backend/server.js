@@ -27,18 +27,73 @@ function isTimeOverlap(start1, end1, start2, end2) {
 function parseSlotRange(slotStr) {
   const parts = slotStr.split('-');
   if (parts.length !== 2) return null;
-  return {
-    start: timeToMinutes(parts[0]),
-    end: timeToMinutes(parts[1])
-  };
+  let start = timeToMinutes(parts[0]);
+  let end = timeToMinutes(parts[1]);
+  if (end <= start) end += 24 * 60;
+  return { start, end };
 }
 
-// Hàm tiện ích: Tính tiền sân tự động theo số phút thực tế + giờ vàng
+// Hàm tiện ích: Tính tiền sân tự động + phụ thu 100.000đ khung giờ 18:30 tối - 06:00 sáng
 function calculateBookingPrice(pricePerHour, startMins, endMins) {
-  const durationHours = (endMins - startMins) / 60;
-  // Giờ vàng từ 17:30 (1050) đến 20:30 (1230)
-  const hasPeakHour = isTimeOverlap(startMins, endMins, 17 * 60 + 30, 20 * 60 + 30);
-  return Math.round(pricePerHour * durationHours + (hasPeakHour ? 100000 : 0));
+  let adjEnd = endMins <= startMins ? endMins + 24 * 60 : endMins;
+  const durationHours = (adjEnd - startMins) / 60;
+
+  // Khung giờ tối & đêm: 18:30 (1110p) -> 24:00 (1440p) và 00:00 (0p) -> 06:00 (360p)
+  const isNightSlot =
+    isTimeOverlap(startMins, adjEnd, 18 * 60 + 30, 24 * 60) ||
+    isTimeOverlap(startMins, adjEnd, 0, 6 * 60) ||
+    isTimeOverlap(startMins, adjEnd, 24 * 60, 30 * 60);
+
+  return Math.round(pricePerHour * durationHours + (isNightSlot ? 100000 : 0));
+}
+
+// Hàm kiểm tra SĐT và Email/Gmail thật
+function validateRegistration(fullName, phone, email) {
+  if (!fullName || fullName.trim().length < 2) {
+    return 'Họ và tên phải có ít nhất 2 ký tự!';
+  }
+
+  // 1. Kiểm tra số điện thoại Việt Nam & chặn số ảo
+  const cleanPhone = (phone || '').replace(/\s+/g, '');
+  const vnPhoneRegex = /^(03|05|07|08|09)[0-9]{8}$/;
+  const fakePhonePatterns = [
+    /^0\d(\d)\1{7}$/,          // Lặp 8 số giống nhau (vd: 0988888888)
+    /^0912345678$/,
+    /^0987654321$/,
+    /^0123456789$/,
+    /^0900000000$/
+  ];
+
+  if (!vnPhoneRegex.test(cleanPhone) || fakePhonePatterns.some(p => p.test(cleanPhone))) {
+    return 'Số điện thoại không hợp lệ hoặc bị phát hiện là số ảo! Vui lòng nhập SĐT di động thật (10 số).';
+  }
+
+  // 2. Kiểm tra Email & chặn Gmail/Email ảo
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const basicEmailRegex = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+  if (!basicEmailRegex.test(cleanEmail)) {
+    return 'Định dạng Email không hợp lệ!';
+  }
+
+  const [localPart, domain] = cleanEmail.split('@');
+  const disposableDomains = [
+    'tempmail.com', '10minutemail.com', 'yopmail.com', 'mailinator.com',
+    'guerrillamail.com', 'sharklasers.com', 'trashmail.com', 'getnada.com',
+    'fakeinbox.com', 'throwawaymail.com'
+  ];
+
+  if (disposableDomains.includes(domain)) {
+    return 'Hệ thống không chấp nhận Email ảo dùng một lần!';
+  }
+
+  if (domain === 'gmail.com') {
+    const fakePrefixes = ['test', 'admin', 'abc', '123456', 'user', 'demo', 'fake', 'khachhang'];
+    if (localPart.length < 6 || localPart.length > 30 || fakePrefixes.includes(localPart)) {
+      return 'Địa chỉ Gmail không hợp lệ hoặc nghi ngờ Gmail ảo (tên Gmail phải từ 6 ký tự trở lên)!';
+    }
+  }
+
+  return null;
 }
 
 app.get('/', (req, res) => {
@@ -62,15 +117,21 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
-// 2. Đăng ký tài khoản mới
+// 2. Đăng ký tài khoản mới (Có chặn SĐT giả & Gmail ảo)
 app.post('/api/register', async (req, res) => {
-  const { full_name, email, phone, password } = req.body;
+  const { full_name, phone, email, password } = req.body;
+
+  const validationError = validateRegistration(full_name, phone, email);
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
+  }
+
   try {
     const result = await pool.query(
-      "INSERT INTO users (full_name, email, phone, password, role) VALUES ($1, $2, $3, $4, 'customer') RETURNING id, full_name, email, phone, role",
-      [full_name, email, phone, password]
+      "INSERT INTO users (full_name, phone, email, password, role) VALUES ($1, $2, $3, $4, 'user') RETURNING id, full_name, email, phone, role",
+      [full_name.trim(), phone.replace(/\s+/g, ''), email.trim().toLowerCase(), password]
     );
-    res.status(201).json({ user: result.rows[0] });
+    res.status(201).json({ message: 'Đăng ký thành công!', user: result.rows[0] });
   } catch (err) {
     res.status(400).json({ error: 'Email đã tồn tại hoặc dữ liệu không hợp lệ!' });
   }
@@ -114,7 +175,7 @@ app.get('/api/booked-slots', async (req, res) => {
   }
 });
 
-// 6. Đặt sân mới theo giờ tự do (Kiểm tra trùng lặp thời gian)
+// 6. Đặt sân mới theo giờ tự do (Kiểm tra trùng lặp thời gian & tính phụ thu 18:30 - 06:00)
 app.post('/api/bookings', async (req, res) => {
   const { user_id, field_id, booking_date, start_time, end_time, time_slot, note } = req.body;
   try {
@@ -125,13 +186,14 @@ app.post('/api/bookings', async (req, res) => {
     }
 
     const reqStart = timeToMinutes(sTime);
-    const reqEnd = timeToMinutes(eTime);
+    let reqEnd = timeToMinutes(eTime);
+    if (reqEnd <= reqStart) reqEnd += 24 * 60; // Hỗ trợ đá qua nửa đêm (vd 23:00 - 01:00)
 
-    if (reqEnd <= reqStart) {
-      return res.status(400).json({ error: 'Giờ kết thúc phải lớn hơn giờ bắt đầu!' });
-    }
     if (reqEnd - reqStart < 30) {
       return res.status(400).json({ error: 'Thời gian thuê sân tối thiểu là 30 phút!' });
+    }
+    if (reqEnd - reqStart > 6 * 60) {
+      return res.status(400).json({ error: 'Thời gian mỗi lần đặt tối đa là 6 tiếng!' });
     }
 
     // Kiểm tra trùng lịch với các đơn đã đặt trong cùng ngày & cùng sân
@@ -218,7 +280,7 @@ app.get('/api/stats', async (req, res) => {
   }
 });
 
-// Hàm bóc tách khoảng giờ tự do từ câu chat (VD: "9r đến 10r", "17:30 - 19:00", "tầm 8h")
+// Hàm bóc tách khoảng giờ tự do từ câu chat
 function extractTimeRangeFromText(rawText) {
   const cleaned = rawText.replace(/sân\s*(5|7|11)/gi, '');
   const timeTokenRegex = /(\d{1,2})\s*(?:(h|giờ|:)\s*(rưỡi|r|\d{1,2})?|(rưỡi|r))(?=\s|$|đến|tới|\-|,|\?)/gi;
@@ -241,7 +303,6 @@ function extractTimeRangeFromText(rawText) {
   if (parsedPoints.length >= 2) {
     let p1 = parsedPoints[0];
     let p2 = parsedPoints[1];
-    // Nếu khách nói "9r đến 10r tối" -> p1 cũng phải hiểu là buổi tối (21:30 - 22:30)
     if (p2.totalMins > p1.totalMins + 12 * 60) {
       p1.h += 12;
       p1.totalMins += 12 * 60;
@@ -254,7 +315,6 @@ function extractTimeRangeFromText(rawText) {
       hasExplicitEnd: true
     };
   } else {
-    // Khách chỉ nói 1 mốc giờ (VD: "tầm 9r") -> Mặc định kiểm tra ca 60 phút
     const p1 = parsedPoints[0];
     const endTotal = p1.totalMins + 60;
     const endH = Math.floor(endTotal / 60);
@@ -329,10 +389,10 @@ app.post('/api/ai-chat', async (req, res) => {
     // 3. Hỏi bảng giá
     if ((text.includes('giá') || text.includes('tiền') || text.includes('bao nhiêu tiền')) && !text.includes('đặt')) {
       const priceLines = fields.map(f =>
-        `• <b>${f.name}</b> (${f.field_type}): <b>${Number(f.price_per_hour).toLocaleString()}đ/giờ</b> (Tính tiền linh hoạt theo phút đá)`
+        `• <b>${f.name}</b> (${f.field_type}): <b>${Number(f.price_per_hour).toLocaleString()}đ/giờ</b> (Khung tối/đêm 18:30 - 06:00: <b>${(Number(f.price_per_hour) + 100000).toLocaleString()}đ</b>)`
       ).join('<br>');
       return res.json({
-        reply: `💰 <b>Bảng giá thuê sân${fieldFilterNote}:</b><br>${priceLines}<br><br>⚡ <i>Phụ thu giờ vàng (17:30 - 20:30): +100,000đ tiền đèn.</i>`
+        reply: `💰 <b>Bảng giá thuê sân${fieldFilterNote}:</b><br>${priceLines}<br><br>⚡ <i>Phụ thu khung giờ tối & đêm (18:30 - 06:00 sáng): +100,000đ tiền đèn.</i>`
       });
     }
 
@@ -356,14 +416,13 @@ app.post('/api/ai-chat', async (req, res) => {
       }
       if (!timeRange || !timeRange.hasExplicitEnd) {
         return res.json({
-          reply: `⏰ Để AI đặt sân chính xác, bạn hãy ghi rõ <b>giờ bắt đầu và giờ kết thúc</b> nhé!<br>Ví dụ: <i>"Đặt sân 7 ngày mai từ 9r đến 10r"</i> hoặc <i>"Đặt sân 5 số 1 hôm nay 18:00 đến 19:30"</i>.`
+          reply: `⏰ Để AI đặt sân chính xác, bạn hãy ghi rõ <b>giờ bắt đầu và giờ kết thúc</b> nhé!<br>Ví dụ: <i>"Đặt sân 7 ngày mai từ 9r đến 10r"</i> hoặc <i>"Đặt sân 5 số 1 hôm nay 18:30 đến 19:30"</i>.`
         });
       }
       if (timeRange.endMins <= timeRange.startMins) {
         return res.json({ reply: `⚠️ Giờ kết thúc (${timeRange.endStr}) phải lớn hơn giờ bắt đầu (${timeRange.startStr})!` });
       }
 
-      // Tìm sân đầu tiên phù hợp và còn trống đúng khung giờ đó
       let chosenField = null;
       for (const f of fields) {
         const fieldBookings = bookings.filter(b => b.field_id === f.id);
@@ -383,7 +442,6 @@ app.post('/api/ai-chat', async (req, res) => {
         });
       }
 
-      // Tiến hành lưu đơn đặt sân vào Database
       const total_price = calculateBookingPrice(Number(chosenField.price_per_hour), timeRange.startMins, timeRange.endMins);
       const formattedSlot = `${timeRange.startStr} - ${timeRange.endStr}`;
 
@@ -424,7 +482,6 @@ app.post('/api/ai-chat', async (req, res) => {
           details.push(`⚽ <b>${f.name}</b>:<br>   <span style="color:#dc2626">❌ Bận (đã có lịch <b>${conflict.time_slot}</b>)</span>`);
         }
       } else {
-        // Khách hỏi chung chung cả ngày -> Liệt kê các giờ đã bị đặt để khách tự chọn giờ trống
         if (fieldBookings.length === 0) {
           details.push(`⚽ <b>${f.name}</b> (${f.field_type}):<br>   <span style="color:#047857">✅ <b>Trống hoàn toàn cả ngày</b> (06:00 - 23:00)</span>`);
         } else {

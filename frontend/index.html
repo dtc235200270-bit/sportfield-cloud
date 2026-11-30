@@ -51,19 +51,19 @@
       <form id="registerForm" onsubmit="handleRegister(event)" class="space-y-3 hidden">
         <div>
           <label class="block text-sm font-medium mb-1">Họ và tên</label>
-          <input type="text" id="regName" required class="w-full border rounded-lg px-3 py-2" />
+          <input type="text" id="regName" required placeholder="Nguyễn Văn A" class="w-full border rounded-lg px-3 py-2" />
         </div>
         <div>
-          <label class="block text-sm font-medium mb-1">Số điện thoại</label>
-          <input type="text" id="regPhone" required class="w-full border rounded-lg px-3 py-2" />
+          <label class="block text-sm font-medium mb-1">Số điện thoại (10 số di động thật)</label>
+          <input type="text" id="regPhone" required placeholder="0912345679" class="w-full border rounded-lg px-3 py-2" />
         </div>
         <div>
-          <label class="block text-sm font-medium mb-1">Email</label>
-          <input type="email" id="regEmail" required class="w-full border rounded-lg px-3 py-2" />
+          <label class="block text-sm font-medium mb-1">Email / Gmail thật</label>
+          <input type="email" id="regEmail" required placeholder="nguyenvana@gmail.com" class="w-full border rounded-lg px-3 py-2" />
         </div>
         <div>
           <label class="block text-sm font-medium mb-1">Mật khẩu</label>
-          <input type="password" id="regPass" required class="w-full border rounded-lg px-3 py-2" />
+          <input type="password" id="regPass" required placeholder="••••••" class="w-full border rounded-lg px-3 py-2" />
         </div>
         <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg">Tạo tài khoản</button>
       </form>
@@ -89,8 +89,30 @@
       </div>
 
       <!-- FORM ĐẶT SÂN TỰ DO DÀNH CHO KHÁCH HÀNG -->
-      <div id="customerBookingBox" class="hidden bg-white p-6 rounded-xl shadow-sm">
-        <h2 class="text-lg font-bold text-emerald-800 mb-4">📅 Đặt lịch sân bóng (Tự chọn giờ linh hoạt)</h2>
+      <div id="customerBookingBox" class="hidden bg-white p-6 rounded-xl shadow-sm space-y-5">
+        <h2 class="text-lg font-bold text-emerald-800">📅 Đặt lịch sân bóng (Tự chọn giờ linh hoạt)</h2>
+
+        <!-- BẢNG GIÁ NIÊM YẾT THEO KHUNG GIỜ -->
+        <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 overflow-x-auto">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-2.5">
+            <h3 class="text-sm font-bold text-emerald-900">💰 Bảng Giá Thuê Sân Niêm Yết Theo Khung Giờ</h3>
+            <span class="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 px-2.5 py-0.5 rounded-full">
+              ⚡ Khung 18:30 tối – 06:00 sáng: +100.000đ phụ thu đèn đêm
+            </span>
+          </div>
+          <table class="w-full text-left border-collapse text-xs sm:text-sm bg-white rounded-lg overflow-hidden border border-emerald-200">
+            <thead>
+              <tr class="bg-emerald-700 text-white">
+                <th class="p-2.5">Tên sân</th>
+                <th class="p-2.5">Loại sân</th>
+                <th class="p-2.5">Khung giờ ngày (06:00 – 18:30)</th>
+                <th class="p-2.5">Khung giờ tối & đêm (18:30 – 06:00)</th>
+              </tr>
+            </thead>
+            <tbody id="priceTableBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+
         <form onsubmit="handleCreateBooking(event)" class="space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -105,7 +127,7 @@
 
           <!-- BẢNG HIỂN THỊ CÁC GIỜ ĐÃ ĐẶT & CHỌN GIỜ TỰ DO -->
           <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-            <label class="block text-sm font-bold text-slate-700">3. Tự chọn khung giờ muốn đá (Ví dụ: 09:30 đến 10:30):</label>
+            <label class="block text-sm font-bold text-slate-700">3. Tự chọn khung giờ muốn đá (Ví dụ: 09:30 đến 10:30 hoặc 19:00 đến 20:30):</label>
 
             <div id="availabilitySummary" class="text-xs font-medium px-3 py-2 rounded-lg bg-white border"></div>
 
@@ -130,7 +152,7 @@
 
           <div class="flex flex-col sm:flex-row justify-between items-center bg-emerald-50 p-4 rounded-lg border border-emerald-200">
             <div>
-              <p class="text-sm text-slate-600">Tổng tiền tạm tính theo thời gian đá (Phụ thu đèn 100k nếu đá khung 17:30-20:30):</p>
+              <p class="text-sm text-slate-600">Tổng tiền tạm tính theo thời gian đá (Phụ thu +100.000đ nếu đá khung 18:30 tối – 06:00 sáng):</p>
               <p id="pricePreview" class="text-xl font-bold text-emerald-700">0 đ</p>
             </div>
             <button id="submitBookingBtn" type="submit" class="mt-3 sm:mt-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-lg shadow">Xác nhận đặt sân</button>
@@ -193,9 +215,9 @@
       <div id="aiMessages" class="p-3 h-72 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
         <div class="bg-white border border-slate-200 p-2.5 rounded-xl rounded-tl-none shadow-sm text-slate-700 leading-relaxed">
           Xin chào! Tôi là <b>AI SportField</b>. Bạn có thể hỏi thông tin hoặc nhờ tôi <b>đặt sân trực tiếp</b>:<br>
-          • <i>"Ngày mai còn sân 7 tầm 9r đến 10r không?"</i><br>
-          • <i>"Đặt sân 7 ngày mai từ 9r đến 10r"</i><br>
-          • <i>"Đặt sân 5 số 1 hôm nay 18:00 đến 19:30"</i>
+- <i>"Ngày mai còn sân 7 tầm 9r đến 10r không?"</i><br>
+- <i>"Đặt sân 7 ngày mai từ 9r đến 10r"</i><br>
+- <i>"Đặt sân 5 số 1 hôm nay 19:00 đến 20:30"</i>
         </div>
       </div>
 
@@ -227,7 +249,7 @@
   </div>
 
   <script>
-  const API_URL = 'https://sportfield-api.onrender.com/api';
+    const API_URL = 'https://sportfield-api.onrender.com/api';
 
     let currentUser = JSON.parse(localStorage.getItem('sport_user') || 'null');
     let allFields = [];
@@ -296,7 +318,6 @@
           </div>
         `;
 
-        // Nếu AI vừa đặt sân thành công -> Tự động làm mới bảng lịch sử & tình trạng sân
         if (data.bookingCreated && currentUser) {
           loadBookings();
           if (currentUser.role === 'admin') loadStats();
@@ -391,10 +412,29 @@
     async function loadFields() {
       const res = await fetch(`${API_URL}/fields`);
       allFields = await res.json();
+
+      // Đổ dữ liệu vào dropdown chọn sân
       const select = document.getElementById('fieldSelect');
       select.innerHTML = allFields.map(f =>
         `<option value="${f.id}">${f.name} (${f.field_type}) - ${Number(f.price_per_hour).toLocaleString()}đ/giờ</option>`
       ).join('');
+
+      // Đổ dữ liệu vào Bảng giá niêm yết ngày / đêm
+      const priceBody = document.getElementById('priceTableBody');
+      if (priceBody) {
+        priceBody.innerHTML = allFields.map(f => {
+          const dayPrice = Number(f.price_per_hour);
+          const nightPrice = dayPrice + 100000;
+          return `
+            <tr>
+              <td class="p-2.5 font-semibold text-slate-800">${f.name}</td>
+              <td class="p-2.5 text-slate-600">${f.field_type}</td>
+              <td class="p-2.5 font-semibold text-emerald-700">${dayPrice.toLocaleString()} đ/giờ</td>
+              <td class="p-2.5 font-bold text-red-600">${nightPrice.toLocaleString()} đ/giờ <span class="text-xs font-normal text-slate-500">(+100k đèn đêm)</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
     }
 
     function formatDisplayDate(dateStr) {
@@ -433,16 +473,8 @@
       const priceEl = document.getElementById('pricePreview');
 
       const sMins = timeToMinutes(startTime);
-      const eMins = timeToMinutes(endTime);
-
-      if (eMins <= sMins) {
-        warningBox.classList.remove('hidden');
-        warningBox.textContent = '⚠️ Giờ kết thúc phải lớn hơn giờ bắt đầu!';
-        priceEl.textContent = '0 đ';
-        btn.disabled = true;
-        btn.className = 'mt-3 sm:mt-0 bg-slate-400 text-white font-bold px-6 py-2.5 rounded-lg cursor-not-allowed';
-        return;
-      }
+      let eMins = timeToMinutes(endTime);
+      if (eMins <= sMins) eMins += 24 * 60; // Hỗ trợ đá qua nửa đêm (vd: 23:00 - 01:00)
 
       if (eMins - sMins < 30) {
         warningBox.classList.remove('hidden');
@@ -453,11 +485,23 @@
         return;
       }
 
+      if (eMins - sMins > 6 * 60) {
+        warningBox.classList.remove('hidden');
+        warningBox.textContent = '⚠️ Thời gian mỗi lần đặt tối đa là 6 tiếng!';
+        priceEl.textContent = '0 đ';
+        btn.disabled = true;
+        btn.className = 'mt-3 sm:mt-0 bg-slate-400 text-white font-bold px-6 py-2.5 rounded-lg cursor-not-allowed';
+        return;
+      }
+
       // Kiểm tra trùng với các khung giờ đã đặt
       const conflictSlot = currentBookedSlots.find(slot => {
         const parts = slot.split('-');
         if (parts.length !== 2) return false;
-        return isTimeOverlap(sMins, eMins, timeToMinutes(parts[0]), timeToMinutes(parts[1]));
+        let bStart = timeToMinutes(parts[0]);
+        let bEnd = timeToMinutes(parts[1]);
+        if (bEnd <= bStart) bEnd += 24 * 60;
+        return isTimeOverlap(sMins, eMins, bStart, bEnd);
       });
 
       if (conflictSlot) {
@@ -477,9 +521,15 @@
       if (!field) return;
 
       const durationHours = (eMins - sMins) / 60;
-      const hasPeak = isTimeOverlap(sMins, eMins, 17 * 60 + 30, 20 * 60 + 30);
-      const total = Math.round(Number(field.price_per_hour) * durationHours + (hasPeak ? 100000 : 0));
-      priceEl.textContent = `${total.toLocaleString()} đ (${Math.round((eMins - sMins))} phút)`;
+      // Khung giờ tối & đêm: 18:30 (1110p) -> 24:00 (1440p) và 00:00 (0p) -> 06:00 (360p)
+      const isNightSlot =
+        isTimeOverlap(sMins, eMins, 18 * 60 + 30, 24 * 60) ||
+        isTimeOverlap(sMins, eMins, 0, 6 * 60) ||
+        isTimeOverlap(sMins, eMins, 24 * 60, 30 * 60);
+
+      const total = Math.round(Number(field.price_per_hour) * durationHours + (isNightSlot ? 100000 : 0));
+      const nightNote = isNightSlot ? ' • Đã cộng +100k phụ thu đêm' : '';
+      priceEl.textContent = `${total.toLocaleString()} đ (${Math.round(eMins - sMins)} phút${nightNote})`;
     }
 
     async function handleCreateBooking(e) {
